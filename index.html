@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor Kualitas Udara</title>
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #17202a; --muted: #5d6b7a; --line: #e2e8ee;
+    --baik: #1e8e5a; --baik-bg: #e3f5ec;
+    --sedang: #a86400; --sedang-bg: #fdf0d5;
+    --buruk: #c62828; --buruk-bg: #fde6e6;
+    --accent: #2563eb; --s1: #2563eb; --s2: #d97706;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161c; --card: #1a222b; --text: #e8edf2; --muted: #93a1b0; --line: #2a3541;
+      --baik: #4cc38a; --baik-bg: #17352a;
+      --sedang: #f0b44c; --sedang-bg: #3a2c10;
+      --buruk: #ff7a7a; --buruk-bg: #3d1b1b;
+      --accent: #6ea0ff; --s1: #6ea0ff; --s2: #f0b44c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  .conns { display: flex; gap: 16px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); }
+  .conn { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--baik); } .dot.off { background: var(--buruk); }
+
+  .banner { border-radius: 14px; padding: 18px 20px; display: flex; align-items: center; gap: 16px; margin-bottom: 14px;
+            background: var(--card); border: 2px solid var(--line); }
+  .banner .ico { font-size: 2rem; line-height: 1; }
+  .banner .lbl { font-size: .8rem; color: var(--muted); }
+  .banner .val { font-size: 1.6rem; font-weight: 700; letter-spacing: .02em; }
+  .banner .note { font-size: .9rem; color: var(--muted); }
+  .banner.BAIK   { background: var(--baik-bg);   border-color: var(--baik);   } .banner.BAIK .val   { color: var(--baik); }
+  .banner.SEDANG { background: var(--sedang-bg); border-color: var(--sedang); } .banner.SEDANG .val { color: var(--sedang); }
+  .banner.BURUK  { background: var(--buruk-bg);  border-color: var(--buruk);  } .banner.BURUK .val  { color: var(--buruk); }
+  .stale { opacity: .6; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: .8rem; font-weight: 600; color: var(--muted); margin: 0 0 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .unit { font-size: .95rem; color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .sub { font-size: .8rem; color: var(--muted); }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .panel h2 { font-size: 1rem; margin: 0 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button, select { font: inherit; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+           color: var(--text); cursor: pointer; min-height: 44px; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .hint { font-size: .85rem; color: var(--muted); margin-top: 10px; }
+  .msg { font-size: .85rem; margin-top: 8px; min-height: 1.2em; }
+  .msg.ok { color: var(--baik); } .msg.bad { color: var(--buruk); }
+
+  canvas { width: 100%; height: 220px; display: block; }
+  .legend { display: flex; gap: 16px; font-size: .85rem; color: var(--muted); margin-bottom: 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .head h2 { margin: 0; }
+  .err { color: var(--buruk); font-size: .85rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Monitor Kualitas Udara</h1>
+    <div class="conns">
+      <div class="conn"><span class="dot" id="dotServer"></span><span id="txtServer">Server: menyambung…</span></div>
+      <div class="conn"><span class="dot" id="dotAlat"></span><span id="txtAlat">Alat: menunggu…</span></div>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    <div class="ico" id="ico">…</div>
+    <div>
+      <div class="lbl">Status udara</div>
+      <div class="val" id="status">—</div>
+      <div class="note" id="note">Menunggu data dari ESP32</div>
+    </div>
+  </div>
+
+  <div class="grid" id="cards">
+    <div class="card"><h2>MQ-2 (asap/gas)</h2><div class="big"><span id="mq2">—</span><span class="unit">V</span></div><div class="sub">Ambang sedang 1,5 V · buruk 2,0 V</div></div>
+    <div class="card"><h2>MQ-135 (kualitas udara)</h2><div class="big"><span id="mq135">—</span><span class="unit">V</span></div><div class="sub">Ambang sedang 1,2 V · buruk 2,0 V</div></div>
+    <div class="card"><h2>Suhu</h2><div class="big"><span id="suhu">—</span><span class="unit">°C</span></div></div>
+    <div class="card"><h2>Kelembapan</h2><div class="big"><span id="rh">—</span><span class="unit">%</span></div></div>
+    <div class="card"><h2>Kipas</h2><div class="big" id="kipas">—</div><div class="sub" id="modeText">&nbsp;</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Kontrol kipas</h2>
+    <div class="row">
+      <button id="btnAuto">Otomatis</button>
+      <button id="btnManual">Manual</button>
+      <span style="width:12px"></span>
+      <button id="btnOn" disabled>Kipas ON</button>
+      <button id="btnOff" disabled>Kipas OFF</button>
+    </div>
+    <div class="msg" id="ctlMsg"></div>
+    <div class="hint">Mode otomatis: kipas menyala saat gas SEDANG/BURUK, atau suhu/kelembapan tinggi. Mode manual: kipas mengikuti tombol ON/OFF, kecuali status BURUK (kipas tetap dinyalakan demi keamanan). Perintah dikirim lewat HTTP ke server, lalu diteruskan ke alat lewat MQTT.</div>
+  </div>
+
+  <div class="panel">
+    <div class="head">
+      <h2>Riwayat dari database</h2>
+      <select id="limit" aria-label="Jumlah data riwayat">
+        <option value="50">50 data terakhir</option>
+        <option value="200" selected>200 data terakhir</option>
+        <option value="500">500 data terakhir</option>
+      </select>
+    </div>
+    <div class="sub" style="margin-bottom:10px">Data disimpan tiap ±30 detik, atau langsung saat status/kipas berubah. Grafik diperbarui otomatis tiap 30 detik.</div>
+
+    <div class="legend"><span><i style="background:var(--s1)"></i>MQ-2</span><span><i style="background:var(--s2)"></i>MQ-135</span><span>garis putus-putus: ambang sedang dan buruk</span></div>
+    <canvas id="chGas"></canvas>
+
+    <div class="legend" style="margin-top:14px"><span><i style="background:var(--s1)"></i>Suhu (°C)</span></div>
+    <canvas id="chSuhu"></canvas>
+
+    <div class="legend" style="margin-top:14px"><span><i style="background:var(--s2)"></i>Kelembapan (%)</span></div>
+    <canvas id="chRh"></canvas>
+    <div class="sub" id="histNote"></div>
+    <div class="err" id="histErr"></div>
+  </div>
+</div>
+
+<script>
+  const T_SEDANG = 1.2, T_BURUK = 2.0;
+  const POLL_MS = 2000, RIWAYAT_MS = 30000;
+  const $ = id => document.getElementById(id);
+  const INFO = {
+    BAIK:   { ico: "✅", note: "Kualitas udara aman." },
+    SEDANG: { ico: "⚠️", note: "Ada peningkatan gas. Kipas dinyalakan." },
+    BURUK:  { ico: "🚨", note: "Kualitas udara buruk! Buzzer aktif dan kipas menyala." }
+  };
+  const fmt = (v, d) => (v === null || v === undefined || isNaN(v)) ? "—" : Number(v).toFixed(d);
+
+  // ---------------- Data terkini (HTTP GET /api/latest) ----------------
+  let alatOnline = false, ctl = { mode: "auto", kipas: false };
+
+  async function muatTerkini() {
+    try {
+      const res = await fetch("/api/latest", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const d = await res.json();
+      $("dotServer").className = "dot " + (d.broker ? "on" : "off");
+      $("txtServer").textContent = d.broker ? "Server: terhubung" : "Server: belum tersambung ke broker";
+
+      alatOnline = d.alat === "online";
+      $("dotAlat").className = "dot " + (d.alat === "unknown" ? "" : alatOnline ? "on" : "off");
+      $("txtAlat").textContent = d.alat === "unknown" ? "Alat: menunggu…"
+        : alatOnline ? "Alat: online" + (d.liveAgeSec !== null ? " (data " + d.liveAgeSec + " dtk lalu)" : "")
+        : "Alat: offline";
+
+      if (d.sensor) tampilSensor(d.sensor);
+      tampilKontrol(d.control);
+    } catch (e) {
+      $("dotServer").className = "dot off";
+      $("txtServer").textContent = "Server: terputus";
+    }
+  }
+
+  function tampilSensor(d) {
+    const st = d.status in INFO ? d.status : "BAIK";
+    const basi = !alatOnline;
+    $("banner").className = "banner " + st + (basi ? " stale" : "");
+    $("cards").classList.toggle("stale", basi);
+    $("ico").textContent = INFO[st].ico;
+    $("status").textContent = st;
+    $("note").textContent = basi ? "Alat offline atau belum mengirim data. Nilai di bawah adalah data terakhir yang diketahui."
+                          : d.pemanasan ? "Sensor sedang pemanasan, status gas belum dinilai." : INFO[st].note;
+    $("mq2").textContent = fmt(d.mq2, 2);
+    $("mq135").textContent = fmt(d.mq135, 2);
+    $("suhu").textContent = fmt(d.suhu, 1);
+    $("rh").textContent = fmt(d.rh, 1);
+    $("kipas").textContent = d.kipas ? "NYALA" : "MATI";
+    $("modeText").textContent = "Mode alat: " + (d.mode === "manual" ? "manual" : "otomatis");
+  }
+
+  function tampilKontrol(c) {
+    ctl = { mode: c.mode === "manual" ? "manual" : "auto", kipas: !!c.kipas };
+    const manual = ctl.mode === "manual";
+    $("btnAuto").classList.toggle("active", !manual);
+    $("btnManual").classList.toggle("active", manual);
+    $("btnOn").disabled = !manual;
+    $("btnOff").disabled = !manual;
+    $("btnOn").classList.toggle("active", manual && ctl.kipas);
+    $("btnOff").classList.toggle("active", manual && !ctl.kipas);
+  }
+
+  // ---------------- Kontrol (HTTP POST /api/control) ----------------
+  function setMsg(teks, ok) { const m = $("ctlMsg"); m.textContent = teks; m.className = "msg " + (ok ? "ok" : "bad"); }
+
+  async function kirimKontrol(baru) {
+    const body = Object.assign({}, ctl, baru);
+    for (let percobaan = 0; percobaan < 2; percobaan++) {
+      const pin = sessionStorage.getItem("pin") || "";
+      try {
+        const res = await fetch("/api/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-pin": pin },
+          body: JSON.stringify(body)
+        });
+        if (res.status === 401) {                       // server meminta PIN
+          const input = prompt("Masukkan PIN untuk mengontrol kipas:");
+          if (input === null) { setMsg("Dibatalkan.", false); return; }
+          sessionStorage.setItem("pin", input);
+          continue;
+        }
+        const data = await res.json();
+        if (!res.ok) { setMsg("Gagal: " + (data.error || res.status), false); return; }
+        tampilKontrol(data);
+        setMsg("Perintah terkirim (" + data.mode + (data.mode === "manual" ? ", kipas " + (data.kipas ? "ON" : "OFF") : "") + ").", true);
+        return;
+      } catch (e) { setMsg("Gagal menghubungi server.", false); return; }
+    }
+    sessionStorage.removeItem("pin"); setMsg("PIN salah.", false);
+  }
+  $("btnAuto").onclick   = () => kirimKontrol({ mode: "auto" });
+  $("btnManual").onclick = () => kirimKontrol({ mode: "manual" });
+  $("btnOn").onclick     = () => kirimKontrol({ mode: "manual", kipas: true });
+  $("btnOff").onclick    = () => kirimKontrol({ mode: "manual", kipas: false });
+
+  // ---------------- Riwayat (HTTP GET /api/history) ----------------
+  let rows = [];
+
+  async function muatRiwayat() {
+    try {
+      const res = await fetch("/api/history?limit=" + $("limit").value, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      rows = data.map(r => Object.assign(r, { t: new Date(r.created_at).getTime() }));
+      $("histErr").textContent = "";
+      $("histNote").textContent = rows.length
+        ? rows.length + " data, dari " + new Date(rows[0].t).toLocaleString("id-ID") + " sampai " + new Date(rows[rows.length - 1].t).toLocaleString("id-ID")
+        : "Belum ada data riwayat.";
+    } catch (e) {
+      $("histErr").textContent = "Gagal memuat riwayat: " + e.message;
+    }
+    gambarSemua();
+  }
+  $("limit").onchange = muatRiwayat;
+
+  // ---------------- Grafik ----------------
+  function gambar(id, series, yMin, yMax, garis) {
+    const c = $(id), ctx = c.getContext("2d");
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    c.width = w * dpr; c.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+    const pad = { l: 40, r: 10, t: 8, b: 22 };
+
+    if (yMin === null) {
+      const v = rows.flatMap(r => series.map(s => r[s.key])).filter(x => typeof x === "number");
+      if (v.length) { yMin = Math.floor(Math.min(...v) - 1); yMax = Math.ceil(Math.max(...v) + 1); }
+      else { yMin = 20; yMax = 40; }
+    }
+    const Y = v => pad.t + (1 - (Math.min(Math.max(v, yMin), yMax) - yMin) / (yMax - yMin)) * (h - pad.t - pad.b);
+    ctx.font = "11px system-ui"; ctx.fillStyle = col("--muted"); ctx.strokeStyle = col("--line"); ctx.lineWidth = 1;
+    for (let i = 0; i <= 5; i++) {
+      const v = yMin + (yMax - yMin) * i / 5;
+      ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke();
+      ctx.fillText(v.toFixed(yMax - yMin <= 10 ? 1 : 0), 4, Y(v) + 4);
+    }
+    if (!rows.length) { ctx.fillText("Belum ada data", pad.l + 10, h / 2); return; }
+
+    const t0 = rows[0].t, t1 = rows[rows.length - 1].t, span = Math.max(t1 - t0, 1);
+    const X = t => rows.length === 1 ? (pad.l + w - pad.r) / 2 : pad.l + (t - t0) / span * (w - pad.l - pad.r);
+
+    ctx.fillStyle = col("--muted");
+    for (let i = 0; i <= 4; i++) {
+      const t = t0 + span * i / 4, x = pad.l + (w - pad.l - pad.r) * i / 4;
+      ctx.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center";
+      ctx.fillText(new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }), x, h - 6);
+    }
+    ctx.textAlign = "left";
+
+    ctx.setLineDash([5, 4]);
+    garis.forEach(([v, warna]) => { ctx.strokeStyle = col(warna); ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke(); });
+    ctx.setLineDash([]);
+
+    series.forEach(s => {
+      ctx.strokeStyle = col(s.color); ctx.fillStyle = col(s.color); ctx.lineWidth = 2; ctx.beginPath();
+      let mulai = true;
+      rows.forEach(r => {
+        const v = r[s.key];
+        if (typeof v !== "number") { mulai = true; return; }
+        mulai ? ctx.moveTo(X(r.t), Y(v)) : ctx.lineTo(X(r.t), Y(v));
+        mulai = false;
+      });
+      ctx.stroke();
+      if (rows.length === 1) { const v = rows[0][s.key]; if (typeof v === "number") { ctx.beginPath(); ctx.arc(X(rows[0].t), Y(v), 3, 0, 7); ctx.fill(); } }
+    });
+  }
+
+  function gambarSemua() {
+    gambar("chGas", [{ key: "mq2", color: "--s1" }, { key: "mq135", color: "--s2" }], 0, 5, [[T_SEDANG, "--sedang"], [T_BURUK, "--buruk"]]);
+    gambar("chSuhu", [{ key: "suhu", color: "--s1" }], null, null, []);
+    gambar("chRh", [{ key: "rh", color: "--s2" }], 0, 100, []);
+  }
+  window.addEventListener("resize", gambarSemua);
+
+  gambarSemua();
+  muatTerkini(); muatRiwayat();
+  setInterval(muatTerkini, POLL_MS);
+  setInterval(muatRiwayat, RIWAYAT_MS);
+</script>
+</body>
+</html>
